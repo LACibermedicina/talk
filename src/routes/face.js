@@ -18,13 +18,14 @@ export default async function (app) {
     return { enrolled: !!t, enabled: !!(t && t.enabled), n: t ? t.n : 0, since: t?.consent_at || null, last: t?.last_used_at || null, engine: await available() };
   });
   app.post('/api/me/face/enroll', { preHandler: app.auth, bodyLimit: BIG.bodyLimit, config: { rateLimit: { max: 6, timeWindow: '10 minutes' } } }, async (req, rep) => {
-    const b = z.object({ password: z.string().min(1).max(200), consent: z.literal(true), images: z.array(z.string().max(4e6)).min(1).max(5) }).parse(req.body);
+    const b = z.object({ password: z.string().min(1).max(200), consent: z.literal(true), images: z.array(z.string().max(4e6)).min(1).max(12) }).parse(req.body);
     const [u] = await q('select pw_hash from users where id=$1', [req.user.sub]);
     if (!(await argon2.verify(u.pw_hash, b.password))) return rep.code(400).send({ error: 'Senha incorreta' });
     const r = await analyze(b.images.map(toBuf));
-    const bad = r.findIndex(x => !x.ok); if (bad >= 0) return rep.code(422).send({ error: `Foto ${bad + 1}: ${r[bad].error}` });
-    const embs = r.map(x => x.emb); if (!embs.every(validEmb)) return rep.code(500).send({ error: 'motor facial devolveu dados inválidos' });
-    if (!consistent(embs)) return rep.code(422).send({ error: 'As fotos não parecem ser da mesma pessoa' });
+    // usa só os quadros com rosto bem detectado e quase de frente (um vídeo trará perfis e borrões, que são descartados)
+    const good = r.filter(x => x.ok && Math.abs(x.yaw || 0) <= 0.45); if (good.length < 2) return rep.code(422).send({ error: `Só ${good.length} foto(s) utilizável(is): ${(r.find(x => !x.ok) || {}).error || 'olhe de frente para a câmera'}. Envie pelo menos 2.` });
+    const embs = good.map(x => x.emb); if (!embs.every(validEmb)) return rep.code(500).send({ error: 'motor facial devolveu dados inválidos' });
+    if (!consistent(embs, THRESHOLD - 0.1)) return rep.code(422).send({ error: 'As fotos não parecem ser da mesma pessoa' });
     await q('insert into face_templates(user_id,emb_enc,n,consent_at,enabled) values($1,$2,$3,now(),true) on conflict(user_id) do update set emb_enc=$2,n=$3,consent_at=now(),enabled=true,created_at=now()', [req.user.sub, enc(JSON.stringify(mean(embs))), embs.length]);
     await audit(req, 'face_cadastro', 'user', req.user.sub, { fotos: embs.length }); return { ok: true, n: embs.length };
   });
