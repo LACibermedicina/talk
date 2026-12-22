@@ -750,3 +750,6 @@ iframe[src*="mascote.html"],#boot iframe,#imv .bot iframe,.epi3d{color-scheme:no
 #call .cbox.mini{min-width:0;min-height:0}
 #call .cbox.mini .cc{position:absolute;left:0;right:0;bottom:0;padding:4px;gap:4px;flex-wrap:nowrap;background:linear-gradient(transparent,rgba(0,0,0,.75))}
 #call .cbox.mini .cc button{width:34px;min-height:34px;height:34px;padding:0;border-radius:50%}#call .cbox.mini .cc button span,#call .cbox.mini .cc button[data-a=share],#call .cbox.mini .cc .ccons{display:none}#call .cbox.mini .cc svg{width:16px;height:16px}
+
+/* rolagem: a grade do app não pode crescer além da tela, senão o conteúdo longo (Configurações) fica cortado e sem rolagem */
+.app{grid-template-rows:minmax(0,1fr)}.chat{min-height:0}
