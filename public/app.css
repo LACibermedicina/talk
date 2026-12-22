@@ -753,3 +753,5 @@ iframe[src*="mascote.html"],#boot iframe,#imv .bot iframe,.epi3d{color-scheme:no
 
 /* rolagem: a grade do app não pode crescer além da tela, senão o conteúdo longo (Configurações) fica cortado e sem rolagem */
 .app{grid-template-rows:minmax(0,1fr)}.chat{min-height:0}
+/* menu lateral aberto sempre acima dos demais itens; no celular escurece o fundo */
+@media(max-width:820px){.list{z-index:250}.app:has(.list.open)::after{content:"";position:absolute;inset:0;z-index:249;background:rgba(10,20,30,.38)}}@media(min-width:821px){.app.lh.peek .list{z-index:250}}

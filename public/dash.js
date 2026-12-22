@@ -278,6 +278,13 @@ document.addEventListener('click', e => {
   S.lh = true; fixGrid();
 });
 addEventListener('resize', () => { if (S.me) fixGrid(); });
+// menu aberto fica por cima de tudo; no celular (e na prévia do desktop) um toque fora dele o fecha, sem acionar o que estava embaixo
+document.addEventListener('click', e => {
+  if (!S.me) return; const t = e.target; if (!t.closest || t.closest('.list, [data-a=menu], .lgtab, #ltab')) return;
+  if (innerWidth <= 820) { const l = document.querySelector('.list.open'); if (l) { e.preventDefault(); e.stopPropagation(); S.lo = 0; l.classList.remove('open'); } }
+  else { const a = $('#app'); if (a && a.classList.contains('peek')) { clearTimeout(peekT); a.classList.remove('peek'); } }
+}, true);
+
 // com o menu oculto, aproximar o mouse da aba da logo revela o menu por cima da tela; só um clique na aba fixa o menu
 let peekT = 0;
 const peekSet = on => { const a = $('#app'); if (!a) return; clearTimeout(peekT); if (on) a.classList.add('peek'); else a.classList.remove('peek'); };
