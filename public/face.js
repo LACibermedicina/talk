@@ -1,6 +1,7 @@
 /* Login por reconhecimento facial: cadastro (câmera ou arquivo) nas Configurações e entrada pela tela de login.
    Só o servidor decide: o navegador envia dois quadros (de frente e com o rosto virado para o lado pedido). */
 (() => {
+  const st = document.createElement('style'); st.textContent = '.fqd{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 14px 6px 6px;border-radius:999px;background:rgba(20,30,45,.82);color:#fff;font-size:13px;font-weight:600;box-shadow:0 6px 22px rgba(0,0,0,.28);backdrop-filter:blur(8px);z-index:60;cursor:pointer;animation:fqin .25s ease}.fqd video{width:44px;height:44px;border-radius:50%;object-fit:cover;transform:scaleX(-1);background:#000;box-shadow:0 0 0 2px #5cc8ff;animation:fqp 1.4s ease-in-out infinite}@keyframes fqp{50%{box-shadow:0 0 0 5px rgba(92,200,255,.35)}}@keyframes fqin{from{opacity:0;transform:translate(-50%,12px)}}'; document.head.appendChild(st);
   const F = { st: null, stream: null, mode: '', ch: null, step: 0, frames: [], imgs: [], msg: '' };
   const stop = () => { if (F.stream) { F.stream.getTracks().forEach(t => t.stop()); F.stream = null; } };
   const shot = v => { const c = document.createElement('canvas'), k = Math.min(1, 640 / (v.videoWidth || 640)); c.width = (v.videoWidth || 640) * k; c.height = (v.videoHeight || 480) * k; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.88); };
@@ -13,8 +14,8 @@
   const say = t => { F.msg = t; const e = $('#fcm'); if (e) e.textContent = E(t); };
   async function loadSt() { try { F.st = await api('/me/face'); } catch { F.st = null; } render(); }
   async function grab2() { // quadro 1 de frente, quadro 2 virado para o lado do desafio
-    F.ch = await (await fetch('/api/face/challenge')).json(); say('Olhe de frente para a câmera…'); await sleep(1400); const a = shot($('#fcv'));
-    say(dirTxt(F.ch.dir) + ' ' + arrow(F.ch.dir)); await sleep(2200); const b = shot($('#fcv')); return [a, b];
+    F.ch = await (await fetch('/api/face/challenge')).json(); say('Reconhecendo…'); await sleep(1400); const a = shot($('#fcv'));
+    say(F.ch.dir === 'pos' ? '⬅ Vire o rosto devagar' : 'Vire o rosto devagar ➡'); await sleep(2200); const b = shot($('#fcv')); return [a, b];
   }
   A.faceon = () => run(async () => { if (!navigator.mediaDevices) return toast('Câmera indisponível neste navegador'); F.mode = 'enroll'; F.imgs = []; F.msg = ''; render(); await cam(); });
   A.faceshot = () => run(async () => { const v = $('#fcv'); if (!v) return; F.imgs.push(shot(v)); F.msg = F.imgs.length + ' foto(s) capturada(s)'; render(); if (F.mode === 'enroll') await cam(); });
@@ -30,7 +31,7 @@
   A.facelogin = () => run(async () => {
     const lg = ($('#em').value || '').trim();
     if (!navigator.mediaDevices) { S.err = 'Câmera indisponível neste navegador'; return render(); }
-    F.mode = 'login'; F.login = lg; F.msg = ''; S.err = ''; F.pw = $('#pw').value; render(); try { await cam(); await sleep(700); const fr = await grab2(); say('Verificando…');
+    F.mode = 'login'; F.login = lg; F.msg = ''; S.err = ''; F.pw = $('#pw').value; render(); try { await cam(); await sleep(700); const fr = await grab2(); say('Confirmando…');
       await api('/login/face', { m: 'POST', b: { login: lg || undefined, challenge: F.ch.id, frames: fr, password: F.pw || undefined } }); stop(); F.mode = ''; S.err = ''; S.me = await api('/me'); await afterLogin();
     } catch (e) { stop(); F.mode = ''; S.err = e.message + (/informe também a senha/.test(e.message) ? ' Digite a senha no campo acima e toque de novo em "Entrar com o rosto".' : ''); } render(); const em = $('#em'); if (em && !S.me) em.value = lg;
   });
@@ -38,7 +39,7 @@
   const _l = typeof loginH === 'function' ? loginH : null;
   if (_l) loginH = function () {
     let h = _l(); const ok = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    const box = F.mode === 'login' ? `<div class="cd" style="margin:10px 0;text-align:center"><b>${ES('Reconhecimento facial')}</b>${vid()}<button type="button" class="gbtn" data-a="facelc">${ES('Cancelar')}</button></div>` : (ok ? `<button type="button" class="gbtn" data-a="facelogin" style="width:100%;margin-top:8px">📷 ${ES('Entrar com o rosto')}</button>` : '');
+    const box = F.mode === 'login' ? `<div class="fqd" data-a="facelc" role="status" aria-live="polite" title="${E('Toque para cancelar')}"><video id="fcv" playsinline muted></video><span id="fcm">${ES(F.msg || 'Verificando…')}</span></div>` : (ok ? `<button type="button" class="gbtn" data-a="facelogin" style="width:100%;margin-top:8px">📷 ${ES('Entrar com o rosto')}</button>` : '');
     return h.replace('</form>', '</form>' + box);
   };
   const _d = typeof dskCard === 'function' ? dskCard : null;
