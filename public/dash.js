@@ -269,19 +269,13 @@ function fixGrid() {
 }
 A.menu = () => { if (innerWidth > 820) S.lh = !S.lh; else S.lo = !S.lo; render(); };
 A.closev = () => { if (S.view === 'chat') { S.room = null; S.msgs = []; } else S.view = 'chat'; S.lh = false; S.dwm = false; if (innerWidth <= 820) S.lo = 1; render(); };
-// dois cliques fora do menu (na mesma tela) ocultam o menu; com o chat aberto ele só some quando o usuário minimiza
-let oc = 0, ocView = null;
-const autoHideOn = () => { try { return !!(S.me && lay().autohide); } catch { return false; } }; // menu fixo por padrão: só oculta sozinho se o usuário ligar a opção
+// um clique na área central, fora do menu, oculta o menu lateral (ligado por padrão; desligue em Configurações). A aba da logo traz o menu de volta.
+const autoHideOn = () => { try { return !!(S.me && lay().ah !== false); } catch { return false; } };
 document.addEventListener('click', e => {
-  if (!autoHideOn()) { oc = 0; return; }
-  if (S.me && innerWidth > 820 && !S.lh && S.view === 'chat' && S.room) { // conversa aberta: clicar na área da conversa oculta o menu (sem recarregar a tela, para não perder o texto digitado)
-    const t = e.target; if (t.closest && t.closest('.chat') && !t.closest('button, a, input, textarea, select, label, summary, [data-a], [contenteditable]')) { S.lh = true; fixGrid(); }
-    oc = 0; return;
-  }
-  if (!S.me || innerWidth <= 820 || S.lh || (S.view === 'chat' && S.room)) { oc = 0; return; }
-  const t = e.target; if (t.closest && (t.closest('.list') || t.closest('.rail'))) { oc = 0; return; } if (!t.closest || t.closest('[data-a=menu]') || t.closest('[data-lg]') || t.closest('.lgw') || t.closest('#hbox') || t.closest('#helpfab') || t.closest('.hp') || t.closest('#ltab')) return;
-  const v0 = S.view + '|' + (S.room ? S.room.key : '');
-  setTimeout(() => { const v1 = S.view + '|' + (S.room ? S.room.key : ''); if (v1 !== v0) { ocView = v1; oc = 0; return; } if (ocView !== v0) { ocView = v0; oc = 0; } if (++oc >= 2 && !S.lh && !(S.view === 'chat' && S.room)) { oc = 0; S.lh = true; render(); } }, 0);
+  if (!autoHideOn() || innerWidth <= 820 || S.lh) return;
+  const t = e.target; if (!t.closest || !t.isConnected || !t.closest('.chat')) return;
+  if (t.closest('.list, .rail, [data-a=menu], [data-lg], .lgw, #hbox, #helpfab, .hp, #ltab, .lgtab, #call, #fenr, #homefab, #imv, dialog, .modal, .mdl')) return;
+  S.lh = true; fixGrid();
 });
 addEventListener('resize', () => { if (S.me) fixGrid(); });
 // com o menu oculto, aproximar o mouse da aba da logo revela o menu por cima da tela; só um clique na aba fixa o menu
