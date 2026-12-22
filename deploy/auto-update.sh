@@ -10,6 +10,12 @@ exec 9>"${LOCK:-/tmp/talk-auto-update.lock}"; command -v flock >/dev/null && { f
 log() { echo "$(date '+%F %T') $*"; }
 cd "$APP_DIR" 2>/dev/null || { log "pasta $APP_DIR não existe"; exit 1; }
 git fetch -q origin "$BRANCH" 2>/dev/null || { log "sem acesso ao GitHub agora (vou tentar de novo)"; exit 0; }
+# Reconhecimento facial: instala sozinho (OpenCV + modelos) na primeira vez e tenta de novo a cada 6 h se falhar. Desligue com FACE_AUTOINSTALL=0
+FACE_M="$APP_DIR/models/face/face_recognition_sface_2021dec.onnx"; FACE_T=/var/lib/talk-face-try
+if [ "${FACE_AUTOINSTALL:-1}" = 1 ] && [ -f deploy/vps-face-setup.sh ] && [ "$(stat -c %s "$FACE_M" 2>/dev/null || echo 0)" -lt 1000000 ] && { [ ! -f "$FACE_T" ] || [ -n "$(find "$FACE_T" -mmin +360)" ]; }; then
+  touch "$FACE_T"; log "instalando reconhecimento facial (OpenCV + modelos); detalhes em /var/log/talk-face-setup.log"
+  if APP_DIR="$APP_DIR" bash deploy/vps-face-setup.sh >>/var/log/talk-face-setup.log 2>&1; then log "✔ reconhecimento facial instalado"; pm2 restart "$PM2_NOME" --update-env >/dev/null 2>&1; else log "✘ reconhecimento facial não instalou (veja /var/log/talk-face-setup.log); nova tentativa em 6 h"; fi
+fi
 OLD="$(git rev-parse HEAD)"; NEW="$(git rev-parse "origin/$BRANCH")"
 [ "$OLD" = "$NEW" ] && exit 0
 if ! git diff --quiet || ! git diff --cached --quiet; then log "há alterações locais no servidor; atualização automática pausada (git status)"; exit 1; fi

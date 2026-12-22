@@ -4,10 +4,17 @@
 set -euo pipefail
 APP_DIR="${APP_DIR:-$(pwd)}"; D="$APP_DIR/models/face"; mkdir -p "$D"
 B=https://github.com/opencv/opencv_zoo/raw/main/models
-if ! python3 -c 'import cv2,numpy' 2>/dev/null; then
-  echo "• instalando OpenCV (python3-opencv)"; apt-get update -qq && apt-get install -y -qq python3-opencv python3-numpy
+export DEBIAN_FRONTEND=noninteractive
+PY=python3
+ok_cv() { "$1" -c 'import cv2,numpy;v=tuple(int(x) for x in cv2.__version__.split(".")[:2]);assert v>=(4,8) and hasattr(cv2,"FaceRecognizerSF")' 2>/dev/null; }
+if ! ok_cv python3; then # OpenCV do sistema ausente ou antigo (o modelo YuNet 2023 pede 4.8+): usa um ambiente virtual próprio
+  V=/opt/talk-face-venv; echo "• instalando OpenCV em $V"
+  apt-get update -qq && apt-get install -y -qq python3-venv python3-pip >/dev/null
+  [ -x "$V/bin/python" ] || python3 -m venv "$V"; "$V/bin/pip" install -q --no-input opencv-python-headless numpy
+  ok_cv "$V/bin/python" || { echo "✘ OpenCV não ficou utilizável"; exit 1; }; PY="$V/bin/python"
 fi
-python3 -c 'import cv2;print("✔ OpenCV",cv2.__version__); assert hasattr(cv2,"FaceRecognizerSF")'
+"$PY" -c 'import cv2;print("✔ OpenCV",cv2.__version__)'
+if [ "$PY" != python3 ] && [ -f "$APP_DIR/.env" ] && ! grep -q '^FACE_PYTHON=' "$APP_DIR/.env"; then echo "FACE_PYTHON=$PY" >> "$APP_DIR/.env"; echo "• FACE_PYTHON gravado no .env"; fi
 get() { # arquivo url tamanho-mínimo
   if [ -f "$D/$1" ] && [ "$(stat -c %s "$D/$1")" -gt "$3" ]; then echo "✔ $1 já existe"; return; fi
   curl -fL --retry 3 -o "$D/$1.tmp" "$2" && [ "$(stat -c %s "$D/$1.tmp")" -gt "$3" ] && mv "$D/$1.tmp" "$D/$1" && echo "✔ $1" || { rm -f "$D/$1.tmp"; echo "✘ falha ao baixar $1"; exit 1; }

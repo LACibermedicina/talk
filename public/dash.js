@@ -273,10 +273,10 @@ A.closev = () => { if (S.view === 'chat') { S.room = null; S.msgs = []; } else S
 const autoHideOn = () => { try { return !!(S.me && lay().ah !== false); } catch { return false; } };
 document.addEventListener('click', e => {
   if (!autoHideOn() || innerWidth <= 820 || S.lh) return;
-  const t = e.target; if (!t.closest || !t.isConnected || !t.closest('.chat')) return;
-  if (t.closest('.list, .rail, [data-a=menu], [data-lg], .lgw, #hbox, #helpfab, .hp, #ltab, .lgtab, #call, #fenr, #homefab, #imv, dialog, .modal, .mdl')) return;
+  const t = e.target; if (!t.closest) return;
+  if (t.closest('.list, .rail, [data-a=menu], [data-lg], .lgw, #hbox, #helpfab, .hp, #ltab, .lgtab, #call, #fenr, #imv, dialog, .modal, .mdl')) return;
   S.lh = true; fixGrid();
-});
+}, true);
 addEventListener('resize', () => { if (S.me) fixGrid(); });
 // menu aberto fica por cima de tudo; no celular (e na prévia do desktop) um toque fora dele o fecha, sem acionar o que estava embaixo
 document.addEventListener('click', e => {
