@@ -35,6 +35,6 @@ test('motor Python sem modelos responde com aviso de instalação, sem quebrar',
 test('rotas e migração do login facial: nada de foto guardada, vetor cifrado, sem senha dispensada para admin', () => {
   const r = readFileSync('src/routes/face.js', 'utf8'), m = readFileSync('db/021_face_login.sql', 'utf8');
   assert.match(r, /enc\(JSON\.stringify\(mean/); assert.doesNotMatch(m.replace(/--.*/g, ''), /photo|foto|image|bytea/i); assert.match(r, /needsPassword\(u\)/);
-  assert.match(r, /delete from face_challenges where id=\$1/, 'desafio de uso único'); assert.match(r, /audit\(req, 'login_face/);
+  assert.match(r, /delete from face_challenges where id=\$1/, 'desafio de uso único'); assert.match(r, /audit\(req, 'login_face/); assert.match(r, />= 0\.08/, 'identificação 1:N exige folga sobre o 2º');
   assert.match(readFileSync('src/app.js', 'utf8'), /'face'\]/); assert.match(readFileSync('public/sw.js', 'utf8'), /face\.js/);
 });

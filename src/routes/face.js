@@ -5,7 +5,7 @@ import { q } from '../db.js';
 import { enc, dec } from '../crypto.js';
 import { audit } from '../audit.js';
 import { analyze, toBuf, available } from '../face.js';
-import { mean, validEmb, consistent, liveOk, matches, needsPassword, dot } from '../faceLogic.js';
+import { mean, validEmb, consistent, liveOk, matches, needsPassword, dot, THRESHOLD } from '../faceLogic.js';
 const BIG = { bodyLimit: 8e6 };
 export default async function (app) {
   app.get('/api/face/challenge', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async req => {
@@ -32,18 +32,24 @@ export default async function (app) {
   app.delete('/api/admin/users/:id/face', { preHandler: app.role('admin') }, async req => { await q('delete from face_templates where user_id=$1', [req.params.id]); await audit(req, 'face_removida_admin', 'user', req.params.id); return { ok: true }; });
 
   app.post('/api/login/face', { bodyLimit: BIG.bodyLimit, config: { rateLimit: { max: 8, timeWindow: '1 minute' } } }, async (req, rep) => {
-    const b = z.object({ login: z.string().trim().min(1).max(200), challenge: z.string().max(60), frames: z.array(z.string().max(4e6)).length(2), password: z.string().max(200).optional() }).parse(req.body), id = b.login.toLowerCase();
+    const b = z.object({ login: z.string().trim().max(200).optional(), challenge: z.string().max(60), frames: z.array(z.string().max(4e6)).length(2), password: z.string().max(200).optional() }).parse(req.body), id = (b.login || '').toLowerCase();
     const [ch] = await q('delete from face_challenges where id=$1 and expires_at>now() returning dir', [b.challenge]);
     if (!ch) return rep.code(400).send({ error: 'Desafio expirado. Tente de novo.' });
-    const [u] = await q('select u.*,f.emb_enc,f.enabled from users u left join face_templates f on f.user_id=u.id where lower(u.email)=$1 or lower(u.username)=$1 limit 1', [id]);
+    const SEL = 'select u.*,f.emb_enc,f.enabled from users u join face_templates f on f.user_id=u.id';
+    let u = id ? (await q(SEL.replace(' join ', ' left join ') + ' where lower(u.email)=$1 or lower(u.username)=$1 limit 1', [id]))[0] : null, tplU = null;
     const bad = async (why, msg = 'Rosto não reconhecido') => { if (u) { await q("insert into credential_events(user_id,kind,ip) values($1,'login_falha',$2)", [u.id, req.ip]); await q("update users set failed_logins=case when failed_logins+1>=8 then 0 else failed_logins+1 end, locked_until=case when failed_logins+1>=8 then now()+interval '15 minutes' else locked_until end where id=$1", [u.id]); } await audit(req, 'login_face_falhou', 'user', u?.id, { login: id, why }); return rep.code(401).send({ error: msg }); };
     const r = await analyze(b.frames.map(toBuf)); // sempre analisa, para o tempo de resposta não revelar se o usuário existe
+    if (!id && r.every(x => x.ok)) { // sem usuário digitado: identifica pelo rosto entre todos os cadastros (1:N), exigindo folga sobre o 2º colocado
+      const all = []; for (const x of await q(SEL + ' where f.enabled and u.active')) { try { all.push([x, JSON.parse(dec(x.emb_enc))]); } catch { } }
+      const sc = all.map(([x, t]) => [x, t, dot(t, r[0].emb)]).sort((a, c) => c[2] - a[2]);
+      if (sc[0] && sc[0][2] >= THRESHOLD && (!sc[1] || sc[0][2] - sc[1][2] >= 0.08)) { u = sc[0][0]; tplU = sc[0][1]; }
+    }
     if (!u || !u.emb_enc || !u.enabled) return bad('sem_cadastro');
     if (u.locked_until && new Date(u.locked_until) > new Date()) { await audit(req, 'login_bloqueado', 'user', u.id); return rep.code(429).send({ error: 'Muitas tentativas erradas. Tente de novo em alguns minutos.' }); }
     if (r.some(x => !x.ok)) return rep.code(422).send({ error: r.find(x => !x.ok).error });
     if (needsPassword(u)) { if (!b.password) return rep.code(401).send({ error: 'Para administradores, informe também a senha.', needPassword: true }); if (!(await argon2.verify(u.pw_hash, b.password))) return bad('senha'); }
     if (!liveOk(ch.dir, r[0].yaw, r[1].yaw)) return bad('vivacidade', 'Não consegui confirmar o movimento do rosto. Siga a indicação da tela.');
-    let tpl; try { tpl = JSON.parse(dec(u.emb_enc)); } catch { return rep.code(500).send({ error: 'cadastro facial corrompido; refaça' }); }
+    let tpl = tplU; if (!tpl) try { tpl = JSON.parse(dec(u.emb_enc)); } catch { return rep.code(500).send({ error: 'cadastro facial corrompido; refaça' }); }
     if (!matches(tpl, r[0].emb, r[1].emb)) return bad('rosto');
     if (!u.active) { if (u.pending) return rep.code(403).send({ error: 'Seu cadastro ainda aguarda aprovação da clínica.' }); return rep.code(403).send({ error: 'Conta inativada. Procure o administrador da clínica.', inactive: true }); }
     await q('update users set failed_logins=0,locked_until=null,last_login_at=now(),last_login_ip=$2 where id=$1', [u.id, req.ip]); await q('update face_templates set last_used_at=now() where user_id=$1', [u.id]);

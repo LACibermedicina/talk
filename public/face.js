@@ -28,11 +28,11 @@
   A.faceoff = () => run(async () => { if (!confirm('Remover o cadastro facial?')) return; await api('/me/face', { m: 'DELETE' }); await loadSt(); });
   // Entrada pela tela de login
   A.facelogin = () => run(async () => {
-    const lg = ($('#em').value || '').trim(); if (!lg) { S.err = 'Digite o usuário ou e-mail e toque em "Entrar com o rosto"'; return render(); }
+    const lg = ($('#em').value || '').trim();
     if (!navigator.mediaDevices) { S.err = 'Câmera indisponível neste navegador'; return render(); }
     F.mode = 'login'; F.login = lg; F.msg = ''; S.err = ''; F.pw = $('#pw').value; render(); try { await cam(); await sleep(700); const fr = await grab2(); say('Verificando…');
-      await api('/login/face', { m: 'POST', b: { login: lg, challenge: F.ch.id, frames: fr, password: F.pw || undefined } }); stop(); F.mode = ''; S.err = ''; S.me = await api('/me'); await afterLogin();
-    } catch (e) { stop(); F.mode = ''; S.err = e.message; } render(); const em = $('#em'); if (em && !S.me) em.value = lg;
+      await api('/login/face', { m: 'POST', b: { login: lg || undefined, challenge: F.ch.id, frames: fr, password: F.pw || undefined } }); stop(); F.mode = ''; S.err = ''; S.me = await api('/me'); await afterLogin();
+    } catch (e) { stop(); F.mode = ''; S.err = e.message + (/informe também a senha/.test(e.message) ? ' Digite a senha no campo acima e toque de novo em "Entrar com o rosto".' : ''); } render(); const em = $('#em'); if (em && !S.me) em.value = lg;
   });
   A.facelc = () => { stop(); F.mode = ''; render(); };
   const _l = typeof loginH === 'function' ? loginH : null;
